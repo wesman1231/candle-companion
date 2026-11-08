@@ -1,9 +1,11 @@
 import { Router } from 'express';
-import { searchCandles, getCandleById } from '../controllers/candlesController';
+import { searchCandles, getCandleById, getCandleFilters } from '../controllers/candlesController';
 
 const router = Router();
 
-router.get('/candles', searchCandles);
-router.get('/candles/:id', getCandleById);
+router.get('/', searchCandles);
+router.get('/filters', getCandleFilters);
+router.get('/:id', getCandleById);
+
 
 export default router;
