@@ -28,6 +28,7 @@ export default function Filters() {
     console.log(candles);
     return candles;
   }
+  
   const [names, setNames] = useState<string[]>([]);
   const [brands, setBrands] = useState<string[]>([]);
   const [fragrances, setFragrances] = useState<string[]>([]);
