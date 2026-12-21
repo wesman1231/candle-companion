@@ -128,3 +128,49 @@ export const getCandleById = async (req: Request, res: Response) => {
     return res.status(500).json({ message: 'An unexpected error occurred.' });
   }
 };
+
+
+export const getCandleFilters = async (req: Request, res: Response) => {
+  try {
+    const filters = await db
+      .selectFrom('candles as c')
+      .select((eb) => [
+        jsonArrayFrom(
+          eb
+            .selectFrom('candles as c')
+            .select(['c.candle_name'])
+            .distinct()
+        ).as('candle_names'),
+        jsonArrayFrom(
+          eb
+            .selectFrom('candles as c')
+            .select(['c.candle_brand'])
+            .distinct()
+        ).as('candle_brands'),
+        jsonArrayFrom(
+          eb
+          .selectFrom('fragrances as f')
+          .select(['f.fragrance_name'])
+          .distinct()
+        ).as('fragrances'),
+        jsonArrayFrom(
+          eb
+          .selectFrom('fragrances as f')
+          .select(['f.fragrance_note'])
+          .distinct()
+        ).as('fragrance_notes')
+      ])
+      .executeTakeFirst();
+    return res.status(200).json({
+      filters: {
+        candle_names: filters?.candle_names.map(item => item.candle_name),
+        candle_brands: filters?.candle_brands.map(item => item.candle_brand),
+        fragrances: filters?.fragrances.map(item => item.fragrance_name),
+        fragrance_notes: filters?.fragrance_notes.map(item => item.fragrance_note),
+      }
+    });
+
+  } catch (error) {
+    return res.status(500).json({ message: 'An unexpected error occurred.' });
+  }
+};

@@ -1,11 +1,12 @@
-import Filters from "./ui/Filters/Filters"
+import Navbar from "./ui/Navbar/Navbar"
+
 
 function App() {
 
 
   return (
     <>
-      <Filters></Filters>
+    <Navbar></Navbar>
     </>
   )
 }
