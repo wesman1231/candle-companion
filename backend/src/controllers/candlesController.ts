@@ -145,7 +145,9 @@ export const getCandleFilters = async (req: Request, res: Response) => {
       }
       return null;
     };
+
     const cachedFilters = await readCache();
+
     if (cachedFilters) {
       return res.status(200).json({
         filters: {
@@ -156,6 +158,7 @@ export const getCandleFilters = async (req: Request, res: Response) => {
         }
       });
     }
+
     else {
       const filters = await db
         .selectFrom('candles as c')
@@ -186,6 +189,7 @@ export const getCandleFilters = async (req: Request, res: Response) => {
           ).as('fragrance_notes')
         ])
         .executeTakeFirst();
+        
       await valkey.set('candle_filters', JSON.stringify({
         candle_names: filters?.candle_names.map(item => item.candle_name),
         candle_brands: filters?.candle_brands.map(item => item.candle_brand),

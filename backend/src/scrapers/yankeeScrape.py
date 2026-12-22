@@ -5,8 +5,14 @@ from seleniumbase import sb_cdp
 import psycopg
 import random
 import time
+import valkey
 
 load_dotenv() 
+
+v = valkey.Valkey()
+print(v.ping())
+
+
 
 dbName = os.getenv("DB_NAME")
 dbUser = os.getenv("DB_USER")
@@ -106,7 +112,7 @@ def saveCandleData(candleName, candleThumbnail, fragrances, candleURL):
 
         
 
-
+#SAVE CANDLE DATA AND WHEN SCRAPING IS COMPLETE, CLEAR VALKEY CACHE
 def scrapeCandles(links):
     for link in links:
         newPage = browser.contexts[0].new_page()
@@ -115,6 +121,22 @@ def scrapeCandles(links):
             time.sleep(wait_time)
             
             candle_name = getCandleName(newPage)
+
+            with conn.transaction():
+                cur.execute(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1 
+                        FROM candles 
+                        WHERE candle_name = %s
+                    );
+                    """,
+                    (candle_name,)
+                )
+                if cur.fetchone()[0]:
+                    print("Existing candle found. Stopping scrape.")
+                    return False
+
             candle_img = getCandleImage(newPage)
             fragrances = getCandleFragrances(newPage)
             candle_url = getCandleURL(newPage)
@@ -122,6 +144,7 @@ def scrapeCandles(links):
             saveCandleData(candle_name, candle_img, fragrances, candle_url)
         finally:
             newPage.close()
+    return True
 
 
 
@@ -136,12 +159,16 @@ with psycopg.connect(f"host=127.0.0.1 dbname={dbName} user={dbUser} password={db
             page.wait_for_timeout(5000)
             page.keyboard.press("Escape")
             while True:
-                scrapeCandles(getLinks(page))
+                if not scrapeCandles(getLinks(page)):
+                    print("Scraping complete.")
+                    v.delete('candle_filters')
+                    break
                 nextButton = page.locator('[aria-label="Next Page"]').first
                 if nextButton.is_enabled():
                     nextButton.click()
                     page.wait_for_timeout(5000)
                     page.keyboard.press("Escape")
                 else:
+
                     break
                 
