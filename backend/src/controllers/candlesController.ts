@@ -2,6 +2,7 @@ import type { Request, Response } from 'express';
 import { db } from '../db/dbInstance.ts';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import type { Candle, Fragrance, CandleFragrance } from '../db/dbTypes';
+import valkey from "../services/valkey.ts";
 
 export const searchCandles = async (req: Request, res: Response) => {
   try {
@@ -132,43 +133,83 @@ export const getCandleById = async (req: Request, res: Response) => {
 
 export const getCandleFilters = async (req: Request, res: Response) => {
   try {
-    const filters = await db
-      .selectFrom('candles as c')
-      .select((eb) => [
-        jsonArrayFrom(
-          eb
-            .selectFrom('candles as c')
-            .select(['c.candle_name'])
-            .distinct()
-        ).as('candle_names'),
-        jsonArrayFrom(
-          eb
-            .selectFrom('candles as c')
-            .select(['c.candle_brand'])
-            .distinct()
-        ).as('candle_brands'),
-        jsonArrayFrom(
-          eb
-          .selectFrom('fragrances as f')
-          .select(['f.fragrance_name'])
-          .distinct()
-        ).as('fragrances'),
-        jsonArrayFrom(
-          eb
-          .selectFrom('fragrances as f')
-          .select(['f.fragrance_note'])
-          .distinct()
-        ).as('fragrance_notes')
-      ])
-      .executeTakeFirst();
-    return res.status(200).json({
-      filters: {
+    const readCache = async () => {
+      const cachedFilters = await valkey.get('candle_filters');
+      if (cachedFilters) {
+        if(process.env.NODE_ENV === 'development') {
+          console.log('Candle filters read from cache:', cachedFilters);
+        }
+        return JSON.parse(cachedFilters);
+      }
+      return null;
+    };
+
+    const cachedFilters = await readCache();
+
+    if (cachedFilters) {
+      return res.status(200).json({
+        filters: {
+          candle_names: cachedFilters.candle_names,
+          candle_brands: cachedFilters.candle_brands,
+          fragrances: cachedFilters.fragrances,
+          fragrance_notes: cachedFilters.fragrance_notes,
+        }
+      });
+    }
+
+    else {
+      const filters = await db
+        .selectFrom('candles as c')
+        .select((eb) => [
+          jsonArrayFrom(
+            eb
+              .selectFrom('candles as c')
+              .select(['c.candle_name'])
+              .distinct()
+          ).as('candle_names'),
+          jsonArrayFrom(
+            eb
+              .selectFrom('candles as c')
+              .select(['c.candle_brand'])
+              .distinct()
+          ).as('candle_brands'),
+          jsonArrayFrom(
+            eb
+              .selectFrom('fragrances as f')
+              .select(['f.fragrance_name'])
+              .distinct()
+          ).as('fragrances'),
+          jsonArrayFrom(
+            eb
+              .selectFrom('fragrances as f')
+              .select(['f.fragrance_note'])
+              .distinct()
+          ).as('fragrance_notes')
+        ])
+        .executeTakeFirst();
+        
+      await valkey.set('candle_filters', JSON.stringify({
         candle_names: filters?.candle_names.map(item => item.candle_name),
         candle_brands: filters?.candle_brands.map(item => item.candle_brand),
         fragrances: filters?.fragrances.map(item => item.fragrance_name),
         fragrance_notes: filters?.fragrance_notes.map(item => item.fragrance_note),
+      }));
+
+      if(process.env.NODE_ENV === 'development') {
+        console.log('Candle filters added to cache:', filters);
       }
-    });
+
+      return res.status(200).json({
+        filters: {
+          candle_names: filters?.candle_names.map(item => item.candle_name),
+          candle_brands: filters?.candle_brands.map(item => item.candle_brand),
+          fragrances: filters?.fragrances.map(item => item.fragrance_name),
+          fragrance_notes: filters?.fragrance_notes.map(item => item.fragrance_note),
+        }
+      });
+
+    }
+
 
   } catch (error) {
     return res.status(500).json({ message: 'An unexpected error occurred.' });
