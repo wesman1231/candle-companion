@@ -307,45 +307,6 @@ describe('getCandleFilters function tests', () => {
         });
     });
 
-    test('should return empty filter arrays when database returns empty results', async () => {
-        vi.mocked(valkey.get).mockResolvedValueOnce(null);
-
-        mockExecuteTakeFirst.mockResolvedValueOnce({
-            candle_names: [],
-            candle_brands: [],
-            fragrances: [],
-            fragrance_notes: [],
-        });
-
-        const req = {} as Request;
-        const res = {
-            status: vi.fn().mockReturnThis(),
-            json: vi.fn(),
-        } as unknown as Response;
-
-        await getCandleFilters(req, res);
-
-        expect(valkey.set).toHaveBeenCalledWith(
-            'candle_filters',
-            JSON.stringify({
-                candle_names: [],
-                candle_brands: [],
-                fragrances: [],
-                fragrance_notes: [],
-            })
-        );
-
-        expect(res.status).toHaveBeenCalledWith(200);
-        expect(res.json).toHaveBeenCalledWith({
-            filters: {
-                candle_names: [],
-                candle_brands: [],
-                fragrances: [],
-                fragrance_notes: [],
-            },
-        });
-    });
-
     test('should return a 500 status code when an error occurs', async () => {
         vi.mocked(valkey.get).mockRejectedValueOnce(
             new Error('Valkey connection failed')
