@@ -1,7 +1,8 @@
 import { db } from '../src/db/dbInstance';
+import valkey from '../src/services/valkey';
 import { describe, expect, test, vi, beforeEach } from 'vitest';
 import type { Request, Response } from 'express';
-import { searchCandles, getCandleById } from '../src/controllers/candlesController';
+import { searchCandles, getCandleById, getCandleFilters } from '../src/controllers/candlesController';
 
 const mockExecuteTakeFirst = vi.fn().mockResolvedValue({
     candle_id: '12345678-1234-5678-1234-567812345678',
@@ -23,6 +24,9 @@ const mockdb = vi.spyOn(db, 'selectFrom').mockReturnValue({
     execute: vi.fn().mockResolvedValue([]),
     executeTakeFirst: mockExecuteTakeFirst
 } as any)
+
+const mockValkeyGet = vi.spyOn(valkey, 'get');
+const mockValkeySet = vi.spyOn(valkey, 'set');
 
 const candleName = 'Test Candle'
 
@@ -202,3 +206,163 @@ describe('getCandleById function tests', () => {
         expect(res.json).toHaveBeenCalledWith({ message: '400: Candle ID is required.' });
     });
 });
+
+
+describe('getCandleFilters function tests', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+
+        mockValkeyGet.mockResolvedValue(null);
+        mockValkeySet.mockResolvedValue('OK');
+    });
+
+    test('should return cached candle filters when cache exists, without querying the database', async () => {
+        const mockCachedFilters = {
+            candle_names: ['Vanilla Candle', 'Lavender Candle'],
+            candle_brands: ['Test Brand', 'Another Brand'],
+            fragrances: ['Vanilla', 'Lavender'],
+            fragrance_notes: ['Sweet', 'Floral'],
+        };
+
+        vi.mocked(valkey.get).mockResolvedValueOnce(
+            JSON.stringify(mockCachedFilters)
+        );
+
+        const req = {} as Request;
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn(),
+        } as unknown as Response;
+
+        await getCandleFilters(req, res);
+
+        expect(valkey.get).toHaveBeenCalledWith('candle_filters');
+
+        // Database should not be queried when cache exists
+        expect(mockdb).not.toHaveBeenCalled();
+
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({
+            filters: mockCachedFilters,
+        });
+
+        // Cache should not be updated
+        expect(valkey.set).not.toHaveBeenCalled();
+    });
+
+    test('should query the database and cache the results when cache is empty', async () => {
+        const mockFilters = {
+            candle_names: [
+                { candle_name: 'Vanilla Candle' },
+                { candle_name: 'Lavender Candle' },
+            ],
+            candle_brands: [
+                { candle_brand: 'Test Brand' },
+                { candle_brand: 'Another Brand' },
+            ],
+            fragrances: [
+                { fragrance_name: 'Vanilla' },
+                { fragrance_name: 'Lavender' },
+            ],
+            fragrance_notes: [
+                { fragrance_note: 'Sweet' },
+                { fragrance_note: 'Floral' },
+            ],
+        };
+
+        const expectedFilters = {
+            candle_names: ['Vanilla Candle', 'Lavender Candle'],
+            candle_brands: ['Test Brand', 'Another Brand'],
+            fragrances: ['Vanilla', 'Lavender'],
+            fragrance_notes: ['Sweet', 'Floral'],
+        };
+
+        vi.mocked(valkey.get).mockResolvedValueOnce(null);
+
+        mockExecuteTakeFirst.mockResolvedValueOnce(mockFilters);
+
+        const req = {} as Request;
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn(),
+        } as unknown as Response;
+
+        await getCandleFilters(req, res);
+
+        expect(valkey.get).toHaveBeenCalledWith('candle_filters');
+
+        expect(mockdb).toHaveBeenCalledWith('candles as c');
+
+        expect(mockExecuteTakeFirst).toHaveBeenCalled();
+
+        // Verify that the results are stored in Valkey
+        expect(valkey.set).toHaveBeenCalledWith(
+            'candle_filters',
+            JSON.stringify(expectedFilters)
+        );
+
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({
+            filters: expectedFilters,
+        });
+    });
+
+    test('should return empty filter arrays when database returns empty results', async () => {
+        vi.mocked(valkey.get).mockResolvedValueOnce(null);
+
+        mockExecuteTakeFirst.mockResolvedValueOnce({
+            candle_names: [],
+            candle_brands: [],
+            fragrances: [],
+            fragrance_notes: [],
+        });
+
+        const req = {} as Request;
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn(),
+        } as unknown as Response;
+
+        await getCandleFilters(req, res);
+
+        expect(valkey.set).toHaveBeenCalledWith(
+            'candle_filters',
+            JSON.stringify({
+                candle_names: [],
+                candle_brands: [],
+                fragrances: [],
+                fragrance_notes: [],
+            })
+        );
+
+        expect(res.status).toHaveBeenCalledWith(200);
+        expect(res.json).toHaveBeenCalledWith({
+            filters: {
+                candle_names: [],
+                candle_brands: [],
+                fragrances: [],
+                fragrance_notes: [],
+            },
+        });
+    });
+
+    test('should return a 500 status code when an error occurs', async () => {
+        vi.mocked(valkey.get).mockRejectedValueOnce(
+            new Error('Valkey connection failed')
+        );
+
+        const req = {} as Request;
+        const res = {
+            status: vi.fn().mockReturnThis(),
+            json: vi.fn(),
+        } as unknown as Response;
+
+        await getCandleFilters(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(500);
+        expect(res.json).toHaveBeenCalledWith({
+            message: 'An unexpected error occurred.',
+        });
+    });
+});
+

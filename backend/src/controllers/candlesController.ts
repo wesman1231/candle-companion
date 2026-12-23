@@ -2,9 +2,7 @@ import type { Request, Response } from 'express';
 import { db } from '../db/dbInstance.ts';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import type { Candle, Fragrance, CandleFragrance } from '../db/dbTypes';
-import { Valkey } from "iovalkey"
-
-const valkey = new Valkey();
+import valkey from "../services/valkey.ts";
 
 export const searchCandles = async (req: Request, res: Response) => {
   try {
