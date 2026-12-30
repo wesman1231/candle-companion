@@ -38,14 +38,18 @@ def getLinks(page):
     return links
 
 def getCandleName(page):
-    candleName = page.locator(".chakra-heading").first.inner_text().lower()
-    print(candleName)
-    return candleName
+    try:
+        candleName = page.locator(".chakra-heading").first.inner_text().lower()
+        print(candleName)
+        return candleName
+    except:
+        print("no candle name found")
+        return None
 
 
 def getCandleImage(page):
     try:
-        candleImage = page.get_attribute('[aria-label="Product Image"]', "src")
+        candleImage = page.get_attribute('[aria-label="Product Image"]', "src",)
         print(candleImage)
         return candleImage
     except:
@@ -112,15 +116,18 @@ def saveCandleData(candleName, candleThumbnail, fragrances, candleURL):
 
         
 
-#SAVE CANDLE DATA AND WHEN SCRAPING IS COMPLETE, CLEAR VALKEY CACHE
+ 
 def scrapeCandles(links):
     for link in links:
         newPage = browser.contexts[0].new_page()
         try:
-            newPage.goto(f"https://www.yankeecandle.com{link}", wait_until="domcontentloaded")
+            newPage.goto(f"https://www.yankeecandle.com{link}", wait_until="domcontentloaded", timeout=60000)
             time.sleep(wait_time)
             
             candle_name = getCandleName(newPage)
+            if candle_name is None:
+                print("No candle name found. Moving to next candle.")
+                continue
 
             with conn.transaction():
                 cur.execute(
@@ -134,8 +141,8 @@ def scrapeCandles(links):
                     (candle_name,)
                 )
                 if cur.fetchone()[0]:
-                    print("Existing candle found. Stopping scrape.")
-                    return False
+                    print("Existing candle found. Moving to next candle.")
+                    continue
 
             candle_img = getCandleImage(newPage)
             fragrances = getCandleFragrances(newPage)
@@ -144,12 +151,11 @@ def scrapeCandles(links):
             saveCandleData(candle_name, candle_img, fragrances, candle_url)
         finally:
             newPage.close()
-    return True
 
 
 
 sb = sb_cdp.Chrome(use_chromium=True)
-sb.goto("https://www.yankeecandle.com/yankee-candle/candles/?offset=48", proxy=f"{proxyUser}:{proxyPassword}@{proxyHost}:{proxyPort}")
+sb.goto("https://www.yankeecandle.com/yankee-candle/candles/", proxy=f"{proxyUser}:{proxyPassword}@{proxyHost}:{proxyPort}")
 endpoint_url = sb.get_endpoint_url()
 with psycopg.connect(f"host=127.0.0.1 dbname={dbName} user={dbUser} password={dbPassword}") as conn:
     with conn.cursor() as cur:
@@ -159,16 +165,14 @@ with psycopg.connect(f"host=127.0.0.1 dbname={dbName} user={dbUser} password={db
             page.wait_for_timeout(5000)
             page.keyboard.press("Escape")
             while True:
-                if not scrapeCandles(getLinks(page)):
-                    print("Scraping complete.")
-                    v.delete('candle_filters')
-                    break
+                scrapeCandles(getLinks(page))
                 nextButton = page.locator('[aria-label="Next Page"]').first
                 if nextButton.is_enabled():
                     nextButton.click()
                     page.wait_for_timeout(5000)
                     page.keyboard.press("Escape")
                 else:
-
+                    v.delete('candle_filters')
+                    print("Scraping complete.")
                     break
                 

@@ -1,5 +1,4 @@
-import { useState } from "react"
-
+import { useEffect, useState } from "react";
 import {
   Combobox,
   ComboboxContent,
@@ -7,36 +6,38 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-} from "@/components/ui/combobox"
+} from "@/components/ui/combobox";
+import { Button } from "@/components/ui/button";
 
-export default function SearchableSelect({ options, placeholder }: { options: string[], placeholder?: string }) {
-  const [search, setSearch] = useState("")
+interface searchableSelectProps {
+  filter: string[];
+  placeholder: string;
+  multiple?: boolean;
+}
+export default function SearchableSelect({ filter, placeholder, multiple }: searchableSelectProps) {
+  const elementsPerPage = 20;
+  const [page, setPage] = useState(1);
 
-  const filteredOptions = options.filter((option) =>
-    option.toLowerCase().includes(search.toLowerCase())
-  )
+  function loadMore() {
+    setPage((prevPage) => prevPage + 1);
+  }
 
-  return (
-    <Combobox items={options}>
-      <ComboboxInput
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder={placeholder}
-      />
-
-      <ComboboxContent>
-        <ComboboxList>
-          {filteredOptions.map((item) => (
-            <ComboboxItem key={item} value={item}>
-              {item}
-            </ComboboxItem>
-          ))}
-        </ComboboxList>
-
-        {filteredOptions.length === 0 && (
-          <ComboboxEmpty>No options found.</ComboboxEmpty>
-        )}
-      </ComboboxContent>
-    </Combobox>
+  return(
+    <>
+    <Combobox items={filter} multiple={multiple}>
+          <ComboboxInput placeholder={placeholder} />
+          <ComboboxContent>
+            <ComboboxList>
+              {filter.slice(0, page * elementsPerPage).map((item) => (
+                <ComboboxItem key={item} value={item}>
+                  {item}
+                </ComboboxItem>
+              ))}
+            </ComboboxList>
+            <Button onClick={loadMore}>Load More</Button>
+            <ComboboxEmpty>No results found.</ComboboxEmpty>
+          </ComboboxContent>
+        </Combobox>
+    </>
   )
 }
