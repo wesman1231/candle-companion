@@ -3,49 +3,38 @@ import {
   DrawerTrigger,
   DrawerContent,
 } from '@/components/ui/drawer';
+import SearchableSelect from "../SearchableSelect/SearchableSelect";
 
-import SearchableSelect from "../SearchableSelect/SearchableSelect"
-
-import { HamburgerMenuButton } from "../icons/HamburgerMenuButton"
-
+import { HamburgerMenuButtonIcon } from "../icons/HamburgerMenuButton";
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 
 export default function Filters() {
+  const [filters, setFilters] = useState({
+    candleNames: [],
+    fragrances: [],
+    fragranceNotes: [],
+    candleBrands: [],
+  });
+  
   useEffect(() => {
-    async function fetchFilters() {
-      const results = await getCandleFilters();
-      setNames(results.filters.candle_names);
-      setBrands(results.filters.candle_brands);
-      setFragrances(results.filters.fragrances);
-      setFragranceNotes(results.filters.fragrance_notes);
-    }
+    const fetchFilters = async () => {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/candles/filters`);
+      const results = await response.json();
+      console.log(results);
+      setFilters(results);
+    };
     fetchFilters();
   }, []);
-  
-  async function getCandleFilters(){
-    const req = await fetch(`${import.meta.env.VITE_API_URL}/api/candles/filters`);
-    const filters = await req.json();
-    console.log(filters);
-    return filters;
-  }
-  
-  const [names, setNames] = useState<string[]>([]);
-  const [brands, setBrands] = useState<string[]>([]);
-  const [fragrances, setFragrances] = useState<string[]>([]);
-  const [fragranceNotes, setFragranceNotes] = useState<string[]>([]);
 
   return (
     <Drawer swipeDirection="right">
-      <DrawerTrigger
-        render={<HamburgerMenuButton></HamburgerMenuButton>}
-      />
-
+      <DrawerTrigger render={<Button className="bg-white" variant="secondary"><HamburgerMenuButtonIcon /></Button>} />
       <DrawerContent>
-        <SearchableSelect options={names} placeholder="Name" />
-        <SearchableSelect options={brands} placeholder="Brand" />
-        <SearchableSelect options={fragrances} placeholder="Fragrance" />
-        <SearchableSelect options={fragranceNotes} placeholder="Fragrance Note" />
+        <SearchableSelect filter={filters.candleNames} placeholder="Candle Name" multiple={false} />
+        <SearchableSelect filter={filters.fragrances} placeholder="Fragrances" multiple={true} />
+        <SearchableSelect filter={filters.candleBrands} placeholder="Brand Names" multiple={true} />
       </DrawerContent>
     </Drawer>
-  );
+  )
 }

@@ -11,7 +11,7 @@ export const searchCandles = async (req: Request, res: Response) => {
     const rawNotes = req.query.notes;
     const rawFragrances = req.query.fragrances;
     const sort = req.query.sort ? String(req.query.sort) : undefined;
-    const allowedSorts = new Set(['candle_name', 'candle_brand', 'fragrance_name', 'fragrance_note'])
+    const allowedSorts = new Set(['candleName', 'candleBrand', 'fragranceName', 'fragranceNote'])
 
     const notes = Array.isArray(rawNotes)
       ? rawNotes
@@ -33,7 +33,13 @@ export const searchCandles = async (req: Request, res: Response) => {
       let query = db.selectFrom('candles as c')
         .innerJoin('candles_fragrances as cf', 'c.candle_id', 'cf.candle_id')
         .innerJoin('fragrances as f', 'cf.fragrance_id', 'f.fragrance_id')
-        .select(['c.candle_id', 'c.candle_name', 'c.candle_thumbnail', 'c.candle_brand', 'c.candle_url']);
+        .select([
+          'c.candle_id as candleId',
+          'c.candle_name as candleName',
+          'c.candle_thumbnail as candleThumbnail',
+          'c.candle_brand as candleBrand',
+          'c.candle_url as candleUrl',
+        ]);
 
       if (name) {
         query = query.where('c.candle_name', '=', name);
@@ -56,19 +62,19 @@ export const searchCandles = async (req: Request, res: Response) => {
       }
 
       if (sort && allowedSorts.has(sort)) {
-        if (sort === 'candle_name') {
+        if (sort === 'candleName') {
           query = query.orderBy('c.candle_name')
         }
 
-        else if (sort === 'candle_brand') {
+        else if (sort === 'candleBrand') {
           query = query.orderBy('c.candle_brand')
         }
 
-        else if (sort === 'fragrance_name') {
+        else if (sort === 'fragranceName') {
           query = query.orderBy('f.fragrance_name')
         }
 
-        else if (sort === 'fragrance_note') {
+        else if (sort === 'fragranceNote') {
           query = query.orderBy('f.fragrance_note')
         }
       }
@@ -97,10 +103,10 @@ export const getCandleById = async (req: Request, res: Response) => {
     const candle = await db
       .selectFrom('candles as c')
       .select((eb) => [
-        'c.candle_id',
-        'c.candle_name',
-        'c.candle_thumbnail',
-        'c.candle_brand',
+        'c.candle_id as candleId',
+        'c.candle_name as candleName',
+        'c.candle_thumbnail as candleThumbnail',
+        'c.candle_brand as candleBrand',
         jsonArrayFrom(
           eb
             .selectFrom('candles_fragrances as cf')
@@ -109,7 +115,10 @@ export const getCandleById = async (req: Request, res: Response) => {
               'cf.fragrance_id',
               'f.fragrance_id'
             )
-            .select(['f.fragrance_name', 'f.fragrance_id'])
+            .select([
+              'f.fragrance_name as fragranceName',
+              'f.fragrance_id as fragranceId',
+            ])
             .whereRef('cf.candle_id', '=', 'c.candle_id')
         ).as('fragrances'),
       ])
@@ -134,7 +143,7 @@ export const getCandleById = async (req: Request, res: Response) => {
 export const getCandleFilters = async (req: Request, res: Response) => {
   try {
     const readCache = async () => {
-      const cachedFilters = await valkey.get('candle_filters');
+      const cachedFilters = await valkey.get('candleFilters');
       if (cachedFilters) {
         if(process.env.NODE_ENV === 'development') {
           console.log('Candle filters read from cache:', cachedFilters);
@@ -148,12 +157,10 @@ export const getCandleFilters = async (req: Request, res: Response) => {
 
     if (cachedFilters) {
       return res.status(200).json({
-        filters: {
-          candle_names: cachedFilters.candle_names,
-          candle_brands: cachedFilters.candle_brands,
-          fragrances: cachedFilters.fragrances,
-          fragrance_notes: cachedFilters.fragrance_notes,
-        }
+        candleNames: cachedFilters.candleNames,
+        candleBrands: cachedFilters.candleBrands,
+        fragrances: cachedFilters.fragrances,
+        fragranceNotes: cachedFilters.fragranceNotes,
       });
     }
 
@@ -164,35 +171,35 @@ export const getCandleFilters = async (req: Request, res: Response) => {
           jsonArrayFrom(
             eb
               .selectFrom('candles as c')
-              .select(['c.candle_name'])
+              .select(['c.candle_name as candleName'])
               .distinct()
-          ).as('candle_names'),
+          ).as('candleNames'),
           jsonArrayFrom(
             eb
               .selectFrom('candles as c')
-              .select(['c.candle_brand'])
+              .select(['c.candle_brand as candleBrand'])
               .distinct()
-          ).as('candle_brands'),
+          ).as('candleBrands'),
           jsonArrayFrom(
             eb
               .selectFrom('fragrances as f')
-              .select(['f.fragrance_name'])
+              .select(['f.fragrance_name as fragranceName'])
               .distinct()
           ).as('fragrances'),
           jsonArrayFrom(
             eb
               .selectFrom('fragrances as f')
-              .select(['f.fragrance_note'])
+              .select(['f.fragrance_note as fragranceNote'])
               .distinct()
-          ).as('fragrance_notes')
+          ).as('fragranceNotes')
         ])
         .executeTakeFirst();
         
-      await valkey.set('candle_filters', JSON.stringify({
-        candle_names: filters?.candle_names.map(item => item.candle_name),
-        candle_brands: filters?.candle_brands.map(item => item.candle_brand),
-        fragrances: filters?.fragrances.map(item => item.fragrance_name),
-        fragrance_notes: filters?.fragrance_notes.map(item => item.fragrance_note),
+      await valkey.set('candleFilters', JSON.stringify({
+        candleNames: filters?.candleNames.map(item => item.candleName),
+        candleBrands: filters?.candleBrands.map(item => item.candleBrand),
+        fragrances: filters?.fragrances.map(item => item.fragranceName),
+        fragranceNotes: filters?.fragranceNotes.map(item => item.fragranceNote),
       }));
 
       if(process.env.NODE_ENV === 'development') {
@@ -200,12 +207,10 @@ export const getCandleFilters = async (req: Request, res: Response) => {
       }
 
       return res.status(200).json({
-        filters: {
-          candle_names: filters?.candle_names.map(item => item.candle_name),
-          candle_brands: filters?.candle_brands.map(item => item.candle_brand),
-          fragrances: filters?.fragrances.map(item => item.fragrance_name),
-          fragrance_notes: filters?.fragrance_notes.map(item => item.fragrance_note),
-        }
+        candleNames: filters?.candleNames.map(item => item.candleName),
+        candleBrands: filters?.candleBrands.map(item => item.candleBrand),
+        fragrances: filters?.fragrances.map(item => item.fragranceName),
+        fragranceNotes: filters?.fragranceNotes.map(item => item.fragranceNote),
       });
 
     }
