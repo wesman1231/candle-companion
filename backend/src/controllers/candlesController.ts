@@ -145,7 +145,7 @@ export const getCandleFilters = async (req: Request, res: Response) => {
     const readCache = async () => {
       const cachedFilters = await valkey.get('candleFilters');
       if (cachedFilters) {
-        if(process.env.NODE_ENV === 'development') {
+        if (process.env.NODE_ENV === 'development') {
           console.log('Candle filters read from cache:', cachedFilters);
         }
         return JSON.parse(cachedFilters);
@@ -173,28 +173,32 @@ export const getCandleFilters = async (req: Request, res: Response) => {
               .selectFrom('candles as c')
               .select(['c.candle_name as candleName'])
               .distinct()
+              .orderBy('c.candle_name', 'asc')
           ).as('candleNames'),
           jsonArrayFrom(
             eb
               .selectFrom('candles as c')
               .select(['c.candle_brand as candleBrand'])
               .distinct()
+              .orderBy('c.candle_brand', 'asc')
           ).as('candleBrands'),
           jsonArrayFrom(
             eb
               .selectFrom('fragrances as f')
               .select(['f.fragrance_name as fragranceName'])
               .distinct()
+              .orderBy('f.fragrance_name', 'asc')
           ).as('fragrances'),
           jsonArrayFrom(
             eb
               .selectFrom('fragrances as f')
               .select(['f.fragrance_note as fragranceNote'])
               .distinct()
-          ).as('fragranceNotes')
+              .orderBy('f.fragrance_note', 'asc')
+          ).as('fragranceNotes'),
         ])
         .executeTakeFirst();
-        
+
       await valkey.set('candleFilters', JSON.stringify({
         candleNames: filters?.candleNames.map(item => item.candleName),
         candleBrands: filters?.candleBrands.map(item => item.candleBrand),
@@ -202,7 +206,7 @@ export const getCandleFilters = async (req: Request, res: Response) => {
         fragranceNotes: filters?.fragranceNotes.map(item => item.fragranceNote),
       }));
 
-      if(process.env.NODE_ENV === 'development') {
+      if (process.env.NODE_ENV === 'development') {
         console.log('Candle filters added to cache:', filters);
       }
 
